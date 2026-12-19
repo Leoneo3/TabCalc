@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import WidgetKit
 
 @main class Delegate: NSObject, NSApplicationDelegate, ObservableObject {
     static func main() {
@@ -40,6 +41,11 @@ import AppKit
         panel.collectionBehavior = [.moveToActiveSpace]
         panel.contentViewController = NSHostingController(rootView:Content(model:self))
         panel.center()
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        if UserDefaults.standard.string(forKey: "lastWidgetBuild") != build {
+            WidgetCenter.shared.reloadAllTimelines()
+            UserDefaults.standard.set(build, forKey: "lastWidgetBuild")
+        }
         show()
     }
     func applicationShouldHandleReopen(_ sender:NSApplication, hasVisibleWindows:Bool) -> Bool { show(); return true }
