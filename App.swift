@@ -10,14 +10,36 @@ import AppKit
     }
     @Published var tab = 0
     @Published var opened = 0
-    let panel = NSPopover()
+    let panel = NSWindow(contentRect:NSRect(x:0,y:0,width:340,height:436),
+                         styleMask:[.titled,.closable,.miniaturizable],backing:.buffered,defer:false)
     lazy var item = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
     func applicationDidFinishLaunching(_ notification: Notification) {
         item.button?.image = NSImage(systemSymbolName:"plus.forwardslash.minus",accessibilityDescription:"TabCalc")
         item.button?.target = self
         item.button?.action = #selector(toggle)
-        panel.behavior = .transient
+        let bar = NSMenu()
+        func submenu(_ title:String, _ entries:[(String,Selector,String)]) {
+            let item = bar.addItem(withTitle:title, action:nil,keyEquivalent:"")
+            let menu = NSMenu(title:title)
+            for (label,action,key) in entries {
+                menu.addItem(withTitle:label,action:action,keyEquivalent:key)
+            }
+            item.submenu = menu
+        }
+        submenu("TabCalc",[("隱藏 TabCalc",#selector(NSApplication.hide(_:)),"h"),
+                           ("結束 TabCalc",#selector(NSApplication.terminate(_:)),"q")])
+        submenu("編輯",[("還原",Selector(("undo:")),"z"),("剪下",#selector(NSText.cut(_:)),"x"),
+                        ("複製",#selector(NSText.copy(_:)),"c"),("貼上",#selector(NSText.paste(_:)),"v"),
+                        ("全選",#selector(NSText.selectAll(_:)),"a")])
+        submenu("視窗",[("關閉視窗",#selector(NSWindow.performClose(_:)),"w"),
+                        ("縮到最小",#selector(NSWindow.performMiniaturize(_:)),"m")])
+        NSApp.mainMenu = bar
+        panel.title = "TabCalc"
+        panel.isReleasedWhenClosed = false
+        panel.appearance = NSAppearance(named:.darkAqua)
+        panel.collectionBehavior = [.moveToActiveSpace]
         panel.contentViewController = NSHostingController(rootView:Content(model:self))
+        panel.center()
         show()
     }
     func applicationShouldHandleReopen(_ sender:NSApplication, hasVisibleWindows:Bool) -> Bool { show(); return true }
@@ -26,13 +48,16 @@ import AppKit
         tab = i
         show()
     }
-    @objc func toggle() { if panel.isShown { panel.performClose(nil) } else { show() } }
+    @objc func toggle() { if panel.isKeyWindow && panel.isVisible { panel.performClose(nil) } else { show() } }
     func show() {
-        guard let b = item.button, panel.contentViewController != nil else { return }
+        guard panel.contentViewController != nil else { return }
         opened += 1
         NSApp.activate(ignoringOtherApps:true)
-        panel.show(relativeTo:b.bounds,of:b,preferredEdge:.minY)
-        panel.contentViewController?.view.window?.makeKey()
+        if panel.isMiniaturized { panel.deminiaturize(nil) }
+        if let screen = panel.screen ?? NSScreen.main {
+            panel.setFrame(panel.constrainFrameRect(panel.frame,to:screen),display:true)
+        }
+        panel.makeKeyAndOrderFront(nil)
     }
 }
 let mint = Color(red:0.38,green:0.91,blue:0.76)
@@ -73,12 +98,6 @@ struct Content: View {
     }
     var body: some View {
         VStack(spacing:14) {
-            HStack {
-                Image(systemName:"plus.forwardslash.minus").foregroundStyle(mint)
-                Text("TabCalc").font(.headline)
-                Spacer()
-                Button { NSApp.terminate(nil) } label: { Image(systemName:"power") }.help("結束 TabCalc")
-            }
             HStack(spacing:4) {
                 ForEach(0..<3) { i in
                     Button { model.tab = i } label: {
@@ -88,12 +107,12 @@ struct Content: View {
                     }.keyboardShortcut(KeyEquivalent(Character(String(i+1))),modifiers:.command)
                 }
             }.padding(3).background(.black.opacity(0.24),in:Capsule())
-            if model.tab == 0 { keypad } else { conversion }
-        }.padding(18).frame(width:340)
+            if model.tab == 0 { keypad } else { conversion.frame(maxHeight:.infinity) }
+        }.padding(18).frame(width:340,height:436,alignment:.top)
         .buttonStyle(.plain).preferredColorScheme(.dark).foregroundStyle(.white)
         .background(LinearGradient(colors:[Color(red:0.09,green:0.2,blue:0.23),Color(red:0.08,green:0.09,blue:0.14)],startPoint:.topLeading,endPoint:.bottom))
         .onAppear { focus() }.onChange(of:model.tab) { focus() }.onChange(of:model.opened) { focus() }
-        .onReceive(Timer.publish(every:60,on:.main,in:.common).autoconnect()) { _ in if fx && model.panel.isShown { refresh() } }
+        .onReceive(Timer.publish(every:60,on:.main,in:.common).autoconnect()) { _ in if fx && model.panel.isVisible { refresh() } }
     }
     var result: some View {
         HStack {
