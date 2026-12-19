@@ -32,7 +32,7 @@ let manifest:[String:Any] = [
     "actions":[action:metadata],"entities":[:],"queries":[:],"enums":[],
     "autoShortcuts":[],"assistantEntities":[],"assistantIntentNegativePhrases":[],
     "assistantIntents":[],"negativePhrases":[],"shortcutTileColor":14,
-    "generator":["name":"TabCalc","version":"1.1.1"],"version":1
+    "generator":["name":"TabCalc","version":"1.1.2"],"version":1
 ]
 try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
 func write(_ object:[String:Any],_ filename:String) throws {
@@ -40,4 +40,4 @@ func write(_ object:[String:Any],_ filename:String) throws {
         .write(to:directory.appendingPathComponent(filename),options:.atomic)
 }
 try write(manifest,"extract.actionsdata")
-try write(["version":"3.0","toolsVersion":"1.1.1"],"version.json")
+try write(["version":"3.0","toolsVersion":"1.1.2"],"version.json")

@@ -121,6 +121,23 @@ struct PadProvider: TimelineProvider {
 }
 
 private let sea = Color(red:0.4,green:0.93,blue:0.78)
+// Keep each button's immutable intent across WidgetKit's layout passes.
+// Performers still read the latest value in PadStore for every press.
+@MainActor private enum KeyActions {
+    static let calculatorRows = [["AC","±","%","÷"],["7","8","9","×"],["4","5","6","−"],["1","2","3","+"]]
+    static let converterRows = [["1","2","3","4","5","⌫","AC"],["6","7","8","9","0",".","±"]]
+    static let calculator = actions(.calculator,calculatorRows.flatMap { $0 } + ["0",".","=","⌫"])
+    static let unit = actions(.unit,converterRows.flatMap { $0 } + ["group","source","swap","target"])
+    static let money = actions(.money,converterRows.flatMap { $0 } + ["refresh","source","swap","target"])
+    private static func actions(_ pad: Pad, _ names: [String]) -> [String:PressKey] {
+        Dictionary(uniqueKeysWithValues:names.map { ($0,PressKey(pad,$0)) })
+    }
+    static func intent(_ pad: Pad, _ name: String) -> PressKey {
+        let keys = pad == .calculator ? calculator : pad == .unit ? unit : money
+        return keys[name] ?? PressKey(pad,name)
+    }
+}
+
 struct PadView: View {
     let pad: Pad
     let entry: PadEntry
@@ -129,39 +146,42 @@ struct PadView: View {
     var body: some View {
         Group {
             if pad == .calculator { keypad } else { converter }
-        }.foregroundStyle(.white).containerBackground(for:.widget) {
+        }.font(.system(size:pad == .calculator ? 19 : 14,weight:.semibold,design:.rounded))
+        .foregroundStyle(.white).buttonStyle(.plain)
+        .containerBackground(for:.widget) {
             LinearGradient(colors:[Color(red:0.08,green:0.24,blue:0.26),Color(red:0.075,green:0.09,blue:0.15)],startPoint:.topLeading,endPoint:.bottomTrailing)
         }
     }
     func key(_ action:String, _ label:String? = nil, accent:Bool = false) -> some View {
         let equal = action == "="
-        return Button(intent:PressKey(pad,action)) {
+        return Button(intent:KeyActions.intent(pad,action)) {
             Text(verbatim:label ?? action)
-                .font(.system(size:pad == .calculator ? 19 : 14,weight:.semibold,design:.rounded))
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .foregroundStyle(equal ? Color.black : accent ? sea : .white)
                 .frame(maxWidth:.infinity,maxHeight:.infinity)
                 .background(equal ? sea : accent ? sea.opacity(0.15) : Color.white.opacity(0.11),in:RoundedRectangle(cornerRadius:pad == .calculator ? 13 : 8))
                 .contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }
     }
     func number(_ text:String, size:CGFloat) -> some View {
         Text(verbatim:text).font(.system(size:size,weight:.medium,design:.rounded))
             .monospacedDigit().lineLimit(1).minimumScaleFactor(0.45)
             .frame(maxWidth:.infinity,alignment:.trailing).privacySensitive()
+            .contentTransition(.identity).animation(nil,value:text)
     }
     var keypad: some View {
         VStack(spacing:6) {
             HStack {
                 Text("TabCalc").font(.headline).foregroundStyle(sea)
                 Spacer()
-                Text(calc.op.isEmpty ? "" : fmt(calc.lhs)+" "+calc.op).lineLimit(1).privacySensitive()
+                Text(calc.op.isEmpty ? "" : fmt(calc.lhs)+" "+calc.op).font(.body).lineLimit(1).privacySensitive()
+                    .contentTransition(.identity).animation(nil,value:calc.op)
                 key("⌫",accent:true).frame(width:43)
             }.frame(height:26)
             number(calc.display,size:34).frame(height:40)
-            ForEach(["AC ± % ÷","7 8 9 ×","4 5 6 −","1 2 3 +"],id:\.self) { row in
+            ForEach(KeyActions.calculatorRows,id:\.self) { row in
                 HStack(spacing:6) {
-                    ForEach(row.components(separatedBy:" "),id:\.self) { k in key(k,accent:Int(k) == nil) }
+                    ForEach(row,id:\.self) { k in key(k,accent:Int(k) == nil) }
                 }
             }
             HStack(spacing:6) {
@@ -177,7 +197,7 @@ struct PadView: View {
                 if pad == .unit {
                     key("group",groups[state.category].name+" ›",accent:true).frame(width:60)
                 } else {
-                    Button(intent:PressKey(.money,"refresh")) {
+                    Button(intent:KeyActions.intent(.money,"refresh")) {
                         HStack(spacing:3) {
                             Image(systemName:"arrow.clockwise")
                             if let q = entry.quote {
@@ -196,9 +216,9 @@ struct PadView: View {
                 Text("→").foregroundStyle(sea)
                 number(state.result(pad,quote:entry.quote),size:21).frame(maxWidth:.infinity).foregroundStyle(sea)
             }.frame(height:27)
-            ForEach(["1 2 3 4 5 ⌫ AC","6 7 8 9 0 . ±"],id:\.self) { row in
+            ForEach(KeyActions.converterRows,id:\.self) { row in
                 HStack(spacing:4) {
-                    ForEach(row.components(separatedBy:" "),id:\.self) { k in key(k,accent:Int(k) == nil) }
+                    ForEach(row,id:\.self) { k in key(k,accent:Int(k) == nil) }
                 }
             }
         }

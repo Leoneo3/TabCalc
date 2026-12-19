@@ -8,7 +8,7 @@ mkdir -p "$widget/Contents/MacOS" "$app/Contents/MacOS" "$app/Contents/Resources
 export CLANG_MODULE_CACHE_PATH="$out/cache"
 for arch in arm64 x86_64; do
   swiftc -target "$arch-apple-macos14.0" Core.swift App.swift -o "$out/App-$arch"
-  swiftc -target "$arch-apple-macos14.0" -application-extension -Xlinker -e -Xlinker _NSExtensionMain -module-name TabWidget Core.swift Widget.swift -o "$out/Widget-$arch"
+  swiftc -O -whole-module-optimization -target "$arch-apple-macos14.0" -application-extension -Xlinker -e -Xlinker _NSExtensionMain -module-name TabWidget Core.swift Widget.swift -o "$out/Widget-$arch"
 done
 lipo -create "$out"/App-{arm64,x86_64} -output "$app/Contents/MacOS/TabCalc"
 lipo -create "$out"/Widget-{arm64,x86_64} -output "$widget/Contents/MacOS/TabWidget"
@@ -22,4 +22,4 @@ codesign --force --sign - --entitlements Widget.entitlements "$widget"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 ditto -c -k --keepParent "$app" "$out/TabCalc.zip"
-pkgbuild --component "$app" --install-location /Applications --identifier io.github.leoneo3.tabcalc.pkg --version 1.1.1 "$out/TabCalc.pkg"
+pkgbuild --component "$app" --install-location /Applications --identifier io.github.leoneo3.tabcalc.pkg --version 1.1.2 "$out/TabCalc.pkg"
