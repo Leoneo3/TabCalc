@@ -1,6 +1,6 @@
 import Foundation
 
-struct Calculator {
+struct Calculator: Codable {
     var display = "0", op = ""
     var lhs = 0.0
     var fresh = true
@@ -30,7 +30,7 @@ struct Calculator {
                 case "+": lhs += x
                 case "−": lhs -= x
                 case "×": lhs *= x
-                case "÷": lhs /= x
+                case "÷": if x == 0 { self = Calculator(); display = "錯誤"; return }; lhs /= x
                 default: lhs = x
                 }
                 display = fmt(lhs)
@@ -89,5 +89,60 @@ struct Quote: Codable {
         let q = Quote(date:Date(),rates:rates)
         UserDefaults.standard.set(try JSONEncoder().encode(q),forKey:"quote")
         return q
+    }
+}
+
+enum Pad: String, Codable {
+    case calculator = "TabCalcKeypad"
+    case money = "TabCalcMoney"
+    case unit = "TabCalcUnit"
+}
+
+struct PadState: Codable {
+    var calculator = Calculator()
+    var category = 0
+    var source = 0
+    var target = 1
+    var amount = "0"
+
+    func options(_ pad: Pad) -> [String] {
+        pad == .money ? currencies : groups[category].items.map { $0.0 }
+    }
+    mutating func tap(_ key: String, on pad: Pad) {
+        if pad == .calculator {
+            guard ["AC","±","%","÷","×","−","+","=","⌫","."].contains(key) || Int(key).map({ (0...9).contains($0) && key.count == 1 }) == true else { return }
+            calculator.tap(key)
+            return
+        }
+        let n = options(pad).count
+        switch key {
+        case "group" where pad == .unit:
+            category = (category + 1) % groups.count
+            source = 0
+            target = 1
+        case "source":
+            repeat { source = (source + 1) % n } while source == target
+        case "target":
+            repeat { target = (target + 1) % n } while target == source
+        case "swap": swap(&source, &target)
+        case "AC": amount = "0"
+        case "±": amount = amount.hasPrefix("-") ? String(amount.dropFirst()) : "-" + amount
+        case "⌫":
+            amount.removeLast()
+            if amount.isEmpty || amount == "-" { amount = "0" }
+        case ".":
+            if !amount.contains(".") { amount += "." }
+        default:
+            guard key.count == 1, "0123456789".contains(key), amount.count < 12 else { return }
+            if amount == "0" { amount = key }
+            else if amount == "-0" { amount = "-" + key }
+            else { amount += key }
+        }
+    }
+    func result(_ pad: Pad, quote: Quote?) -> String {
+        let x = Double(amount) ?? 0
+        if pad == .unit { return String(format:"%.8g",groups[category].convert(x,source,target)) }
+        guard let rate = quote?.rate(currencies[source],currencies[target]) else { return "—" }
+        return String(format:"%.8g",x*rate)
     }
 }
